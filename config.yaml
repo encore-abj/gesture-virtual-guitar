@@ -1,0 +1,55 @@
+# Configuration for Gesture-Controlled Virtual Guitar
+# Tune thresholds here without modifying Python source code.
+
+camera:
+  device_index: 0
+  width: 1280
+  height: 720
+  flip_horizontal: true  # Mirror webcam so Left/Right match user's hands
+
+mediapipe:
+  max_num_hands: 2
+  model_complexity: 1
+  min_detection_confidence: 0.7
+  min_tracking_confidence: 0.6
+
+chords:
+  # Left-hand raised finger count -> chord name
+  # 0 (closed fist) acts as Mute / Rest
+  mapping:
+    0: "MUTE"
+    1: "C"
+    2: "G"
+    3: "D"
+    4: "Em"
+    5: "Am"
+  smoothing_window: 5  # Majority vote over N recent frames to prevent flicker
+
+strum:
+  # Downward vertical velocity threshold in normalized screen units/sec
+  # (MediaPipe y increases downward: 0.0 = top, 1.0 = bottom)
+  velocity_threshold: 1.15
+  # Minimum seconds between consecutive strums
+  cooldown_sec: 0.30
+  # Hand landmark used for velocity tracking: "wrist" (0) or "index_tip" (8)
+  track_landmark: "index_tip"
+  # Vertical band [min_y, max_y] where strums are recognized
+  zone_min_y: 0.25
+  zone_max_y: 0.85
+  # Upward reset velocity/margin before next strum if needed
+  require_rearm: false
+
+calibration:
+  enabled_on_startup: true
+  duration_sec: 2.5
+  min_samples: 20
+  # Velocity threshold becomes max(base_threshold, baseline_jitter * multiplier)
+  jitter_multiplier: 3.5
+  profile_path: "data/calibration.json"
+
+audio:
+  sample_rate: 44100
+  duration_sec: 1.8
+  strum_spread_sec: 0.028  # Delay between strings for realistic strum roll
+  volume: 0.85
+  sounds_dir: "data/sounds"

@@ -1,0 +1,22 @@
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Python cache & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+
+# Runtime / generated assets (keep directory structure)
+data/sounds/*.wav
+data/calibration.json
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
