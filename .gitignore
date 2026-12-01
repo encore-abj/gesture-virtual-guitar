@@ -13,6 +13,7 @@ __pycache__/
 
 # Runtime / generated assets (keep directory structure)
 data/sounds/*.wav
+data/models/*.task
 data/calibration.json
 
 # IDE & OS

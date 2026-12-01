@@ -25,6 +25,7 @@ class MediaPipeConfig:
     model_complexity: int = 1
     min_detection_confidence: float = 0.7
     min_tracking_confidence: float = 0.6
+    model_path: str = "data/models/hand_landmarker.task"
 
 
 @dataclass(frozen=True)

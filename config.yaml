@@ -12,6 +12,7 @@ mediapipe:
   model_complexity: 1
   min_detection_confidence: 0.7
   min_tracking_confidence: 0.6
+  model_path: "data/models/hand_landmarker.task"
 
 chords:
   # Left-hand raised finger count -> chord name
