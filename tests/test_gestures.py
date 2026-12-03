@@ -108,6 +108,7 @@ def test_strum_detector_triggers_downward_and_respects_cooldown() -> None:
 
     s2 = detector.update(h2, timestamp_sec=1.10)
     assert s2.triggered is True
+    assert s2.direction == "DOWN"
     assert s2.velocity_y == pytest.approx(1.5, rel=1e-3)
 
     s3 = detector.update(h3, timestamp_sec=1.20)
@@ -117,13 +118,15 @@ def test_strum_detector_triggers_downward_and_respects_cooldown() -> None:
     detector.update(make_hand(index_up=True, base_y=0.62), timestamp_sec=1.40)
     s4 = detector.update(h4, timestamp_sec=1.50)
     assert s4.triggered is True
+    assert s4.direction == "DOWN"
 
 
-def test_strum_detector_ignores_upward_and_out_of_zone() -> None:
-    """Upward swipes and out-of-zone motion never trigger a strum."""
+def test_strum_detector_supports_upward_strum_when_enabled() -> None:
+    """Fast upward swipe inside zone triggers an UP strum when enabled."""
     detector = StrumDetector(
         StrumConfig(
             velocity_threshold=1.0,
+            allow_up_strum=True,
             cooldown_sec=0.2,
             track_landmark="index_tip",
             zone_min_y=0.30,
@@ -131,7 +134,27 @@ def test_strum_detector_ignores_upward_and_out_of_zone() -> None:
         )
     )
 
-    # Upward swipe inside zone (negative vy)
+    detector.update(make_hand(index_up=True, base_y=0.72), timestamp_sec=0.0)
+    up_status = detector.update(make_hand(index_up=True, base_y=0.52), timestamp_sec=0.1)
+    assert up_status.triggered is True
+    assert up_status.direction == "UP"
+    assert up_status.velocity_y == pytest.approx(-2.0, rel=1e-3)
+
+
+def test_strum_detector_ignores_upward_when_disabled_and_out_of_zone() -> None:
+    """Upward swipes (when disabled) and out-of-zone motion never trigger."""
+    detector = StrumDetector(
+        StrumConfig(
+            velocity_threshold=1.0,
+            allow_up_strum=False,
+            cooldown_sec=0.2,
+            track_landmark="index_tip",
+            zone_min_y=0.30,
+            zone_max_y=0.80,
+        )
+    )
+
+    # Upward swipe inside zone (negative vy) ignored when allow_up_strum=False
     detector.update(make_hand(index_up=True, base_y=0.72), timestamp_sec=0.0)
     up_status = detector.update(make_hand(index_up=True, base_y=0.52), timestamp_sec=0.1)
     assert up_status.triggered is False

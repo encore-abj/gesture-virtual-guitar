@@ -32,14 +32,20 @@ def test_synthesize_string_rejects_nonpositive_freq() -> None:
 
 
 def test_synthesize_chord_normalized_and_bounded() -> None:
-    """Chord waveform stays within [-1, 1] without clipping."""
-    samples = synthesize_chord(CHORD_FREQUENCIES["C"], sample_rate=44100, duration_sec=0.5)
-    assert len(samples) == 22050
-    assert np.max(np.abs(samples)) <= 0.91
+    """Chord waveform stays within [-1, 1] without clipping and differs by direction."""
+    down = synthesize_chord(
+        CHORD_FREQUENCIES["C"], sample_rate=44100, duration_sec=0.5, direction="DOWN"
+    )
+    up = synthesize_chord(
+        CHORD_FREQUENCIES["C"], sample_rate=44100, duration_sec=0.5, direction="UP"
+    )
+    assert len(down) == 22050
+    assert np.max(np.abs(down)) <= 0.91
+    assert not np.allclose(down, up)
 
 
 def test_generate_chord_bank_writes_valid_wavs(tmp_path: Path) -> None:
-    """Chord bank skips MUTE and generates valid 16-bit mono WAV files."""
+    """Chord bank skips MUTE and generates valid down/up 16-bit mono WAV files."""
     paths = generate_chord_bank(
         sounds_dir=tmp_path,
         chord_names=["MUTE", "C", "G"],
@@ -47,8 +53,9 @@ def test_generate_chord_bank_writes_valid_wavs(tmp_path: Path) -> None:
         duration_sec=0.4,
     )
     assert set(paths.keys()) == {"C", "G"}
-    for wav_path in paths.values():
+    for chord, wav_path in paths.items():
         assert wav_path.exists()
+        assert (tmp_path / f"{chord}_up.wav").exists()
         with wave.open(str(wav_path), "rb") as wf:
             assert wf.getnchannels() == 1
             assert wf.getsampwidth() == 2

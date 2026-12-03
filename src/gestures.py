@@ -102,13 +102,15 @@ class StrumStatus:
     velocity_y: float
     position_y: Optional[float]
     in_zone: bool
+    direction: Optional[str] = None
 
 
 class StrumDetector:
-    """Detects downward right-hand strums from vertical landmark velocity."""
+    """Detects downward and upward right-hand strums from vertical velocity."""
 
     def __init__(self, config: StrumConfig) -> None:
         self.velocity_threshold: float = config.velocity_threshold
+        self.allow_up_strum: bool = config.allow_up_strum
         self.cooldown_sec: float = config.cooldown_sec
         self.zone_min_y: float = config.zone_min_y
         self.zone_max_y: float = config.zone_max_y
@@ -120,6 +122,7 @@ class StrumDetector:
         self._prev_y: Optional[float] = None
         self._prev_t: Optional[float] = None
         self._last_strum_t: float = -1e9
+        self._last_direction: Optional[str] = None
         self._armed: bool = True
 
     def apply_calibration(
@@ -181,20 +184,30 @@ class StrumDetector:
         self._prev_y = y
         self._prev_t = timestamp_sec
 
-        # Rearm once hand moves back upward if rearm gating is enabled
-        if self.require_rearm and velocity_y < -0.25:
+        direction: Optional[str] = None
+        if velocity_y >= self.velocity_threshold:
+            direction = "DOWN"
+        elif self.allow_up_strum and velocity_y <= -self.velocity_threshold:
+            direction = "UP"
+
+        # Rearm when hand reverses direction or settles near rest
+        if self.require_rearm and (
+            abs(velocity_y) < 0.25
+            or (direction is not None and direction != self._last_direction)
+        ):
             self._armed = True
 
         cooldown_elapsed = (timestamp_sec - self._last_strum_t) >= self.cooldown_sec
         triggered = (
             in_zone
-            and velocity_y >= self.velocity_threshold
+            and direction is not None
             and cooldown_elapsed
             and (self._armed if self.require_rearm else True)
         )
 
         if triggered:
             self._last_strum_t = timestamp_sec
+            self._last_direction = direction
             if self.require_rearm:
                 self._armed = False
 
@@ -203,4 +216,5 @@ class StrumDetector:
             velocity_y=velocity_y,
             position_y=y,
             in_zone=in_zone,
+            direction=direction if triggered else None,
         )

@@ -27,6 +27,8 @@ class HudState:
     calibration_progress: float
     strum_flash_active: bool
     hands_swapped: bool
+    last_strum_direction: str = "DOWN"
+    allow_up_strum: bool = True
 
 
 class HudOverlay:
@@ -76,7 +78,12 @@ class HudOverlay:
             thickness = 2 if state.strum_flash_active else 1
             cv2.line(frame, (x1 + 10, sy), (x2 - 10, sy), string_color, thickness)
 
-        label = "STRUM!" if state.strum_flash_active else "STRUM ZONE (Downward)"
+        if state.strum_flash_active:
+            label = f"{state.last_strum_direction} STRUM!"
+        elif state.allow_up_strum:
+            label = "STRUM ZONE (Up / Down)"
+        else:
+            label = "STRUM ZONE (Downward)"
         cv2.putText(
             frame,
             label,
@@ -195,13 +202,13 @@ class HudOverlay:
         cv2.rectangle(frame, (bar_x1, bar_y1), (bar_x2, bar_y2), (90, 100, 115), 2)
 
         max_vel = max(state.velocity_threshold * 1.6, 0.1)
-        down_vel = max(0.0, state.strum_status.velocity_y)
-        ratio = min(1.0, down_vel / max_vel)
+        speed_y = abs(state.strum_status.velocity_y)
+        ratio = min(1.0, speed_y / max_vel)
         fill_h = int(ratio * bar_h)
 
         fill_color = (
             (80, 255, 140)
-            if down_vel >= state.velocity_threshold
+            if speed_y >= state.velocity_threshold
             else (60, 185, 255)
         )
         if fill_h > 0:

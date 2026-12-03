@@ -63,9 +63,12 @@ def synthesize_chord(
     sample_rate: int = 44100,
     duration_sec: float = 1.8,
     strum_spread_sec: float = 0.028,
+    direction: str = "DOWN",
 ) -> np.ndarray:
     """Synthesize a full strummed chord by staggering string onsets."""
     freq_list = list(frequencies)
+    if direction.upper() == "UP":
+        freq_list.reverse()
     if not freq_list:
         raise ValueError("Chord must contain at least one frequency")
 
@@ -137,8 +140,21 @@ def generate_chord_bank(
                 sample_rate=sample_rate,
                 duration_sec=duration_sec,
                 strum_spread_sec=strum_spread_sec,
+                direction="DOWN",
             )
             save_wav(wav_path, samples, sample_rate=sample_rate)
+
+        up_wav_path = sounds_dir / f"{chord}_up.wav"
+        if overwrite or not up_wav_path.exists():
+            up_samples = synthesize_chord(
+                CHORD_FREQUENCIES[chord],
+                sample_rate=sample_rate,
+                duration_sec=duration_sec,
+                strum_spread_sec=strum_spread_sec,
+                direction="UP",
+            )
+            save_wav(up_wav_path, up_samples, sample_rate=sample_rate)
+
         paths[chord] = wav_path
 
     return paths
@@ -163,6 +179,7 @@ class GuitarAudioEngine:
             strum_spread_sec=config.strum_spread_sec,
         )
         self.sounds: Dict[str, pygame.mixer.Sound] = {}
+        self.up_sounds: Dict[str, pygame.mixer.Sound] = {}
         self.mixer_ready = False
 
         if enable_playback:
@@ -182,18 +199,25 @@ class GuitarAudioEngine:
                 sound = pygame.mixer.Sound(str(wav_path))
                 sound.set_volume(self.config.volume)
                 self.sounds[chord] = sound
+
+                up_wav_path = self.sounds_dir / f"{chord}_up.wav"
+                if up_wav_path.exists():
+                    up_sound = pygame.mixer.Sound(str(up_wav_path))
+                    up_sound.set_volume(self.config.volume)
+                    self.up_sounds[chord] = up_sound
             self.mixer_ready = True
         except pygame.error:
             self.mixer_ready = False
 
-    def play_chord(self, chord_name: str) -> bool:
-        """Play a chord or mute active strings. Returns True if sound triggered."""
+    def play_chord(self, chord_name: str, direction: str = "DOWN") -> bool:
+        """Play a chord (down or up stroke) or mute active strings."""
         if chord_name.upper() == "MUTE":
             if self.mixer_ready:
                 pygame.mixer.fadeout(80)
             return False
 
-        sound = self.sounds.get(chord_name)
+        sound_bank = self.up_sounds if direction.upper() == "UP" else self.sounds
+        sound = sound_bank.get(chord_name) or self.sounds.get(chord_name)
         if not self.mixer_ready or sound is None:
             return False
 

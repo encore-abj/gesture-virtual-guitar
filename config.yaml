@@ -27,9 +27,11 @@ chords:
   smoothing_window: 5  # Majority vote over N recent frames to prevent flicker
 
 strum:
-  # Downward vertical velocity threshold in normalized screen units/sec
+  # Vertical velocity threshold (norm. screen units/sec) for down and up strums
   # (MediaPipe y increases downward: 0.0 = top, 1.0 = bottom)
   velocity_threshold: 1.15
+  # Allow upward strums in addition to downward strums
+  allow_up_strum: true
   # Minimum seconds between consecutive strums
   cooldown_sec: 0.30
   # Hand landmark used for velocity tracking: "wrist" (0) or "index_tip" (8)

@@ -38,9 +38,10 @@ class ChordsConfig:
 
 @dataclass(frozen=True)
 class StrumConfig:
-    """Right-hand downward strum velocity and cooldown settings."""
+    """Right-hand strum velocity and cooldown settings."""
 
     velocity_threshold: float = 1.15
+    allow_up_strum: bool = True
     cooldown_sec: float = 0.30
     track_landmark: str = "index_tip"
     zone_min_y: float = 0.25

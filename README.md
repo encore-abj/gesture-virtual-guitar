@@ -13,7 +13,7 @@ Learning or prototyping musical interfaces often requires physical hardware (MID
 ## Features
 
 - **Left-Hand Chord Selection:** Maps raised finger count (`0`–`5`) to open guitar chords (`MUTE`, `C`, `G`, `D`, `Em`, `Am`) using mirror-invariant thumb geometry and a sliding-window majority vote to prevent frame-to-frame flicker.
-- **Right-Hand Velocity Strum Detection:** Tracks vertical landmark velocity (`dy / dt`) inside a configurable virtual string zone with cooldown gating so each downward swipe triggers a single clean strum.
+- **Right-Hand Bidirectional Strum Detection:** Tracks vertical landmark velocity (`dy / dt`) inside a configurable virtual string zone with cooldown gating so both downward and upward swipes trigger distinct down-stroke and up-stroke strums.
 - **Realistic Karplus-Strong Guitar Synthesis:** Synthesizes 16-bit mono chord `.wav` files offline using a damped delay-line string model with staggered string onsets (`28 ms` strum roll), played with low latency via `pygame.mixer`.
 - **Interactive Startup Calibration:** Measures your natural hand height and ambient tracking jitter over a 2.5-second baseline window, dynamically adapting the strum zone and velocity threshold (`data/calibration.json`).
 - **Real-Time OpenCV HUD:** Displays the active chord, finger legend, animated virtual strings & `"STRUM!"` flash, live vertical velocity meter, FPS counter, and hand-tracking status.
@@ -162,15 +162,15 @@ Optional flags:
 
 ## Results & Verification
 
-- **Automated Test Suite:** `18/18` `pytest` tests passing across config validation, Karplus-Strong synthesis & WAV verification, finger counting & chord smoothing, strum velocity/cooldown gating, calibration adaptation, and HUD rendering.
-- **Headless Pipeline Smoke Test:** Verified end-to-end execution (`python -m src.main --smoke-test`) producing `720x1280x3` rendered HUD frames and 5 synthesized chord `.wav` banks (`Am`, `C`, `D`, `Em`, `G`).
+- **Automated Test Suite:** `19/19` `pytest` tests passing across config validation, Karplus-Strong down/up synthesis & WAV verification, finger counting & chord smoothing, bidirectional strum velocity/cooldown gating, calibration adaptation, and HUD rendering.
+- **Headless Pipeline Smoke Test:** Verified end-to-end execution (`python -m src.main --smoke-test`) producing `720x1280x3` rendered HUD frames and 5 synthesized chord banks (`Am`, `C`, `D`, `Em`, `G` with both down-stroke and up-stroke WAVs).
 - **Low-Latency Design:** Audio assets are pre-synthesized once and cached in `data/sounds/` so runtime strums trigger preloaded `pygame.mixer.Sound` buffers (`512`-sample buffer) without synthesis stalls.
 
 ---
 
 ## Future Improvements
 
-- **Up-Strum & Pattern Detection:** Support alternating up/down strumming with distinct attack envelopes and muted palm-chop gestures.
+- **Rhythm Pattern & Palm-Mute Detection:** Detect muted palm-chop gestures and dynamic strum velocity-to-volume mapping.
 - **Chord Shape Classification:** Train a lightweight MLP or k-NN classifier on normalized relative hand landmarks to recognize real guitar chord shapes (e.g., power chords, barre chords, 7th chords) beyond finger count.
 - **Individual String Picking:** Split the strum zone into 6 horizontal string hitboxes so individual notes can be plucked for arpeggios.
 - **MIDI Output:** Emit live MIDI events (`mido` / `python-rtmidi`) to drive DAWs and virtual instruments.
