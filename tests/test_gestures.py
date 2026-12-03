@@ -170,7 +170,7 @@ def test_strum_detector_supports_four_finger_upward_strum() -> None:
         make_hand(
             index_up=True, middle_up=True, ring_up=True, pinky_up=True, base_y=0.50
         ),
-        timestamp_sec=0.35,
+        timestamp_sec=0.20,
     )
     assert up_status.triggered is True
     assert up_status.direction == "UP"
