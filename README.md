@@ -13,7 +13,7 @@ Learning or prototyping musical interfaces often requires physical hardware (MID
 ## Features
 
 - **Left-Hand Chord Selection:** Maps raised finger count (`0`–`5`) to open guitar chords (`MUTE`, `C`, `G`, `D`, `Em`, `Am`) using mirror-invariant thumb geometry and a sliding-window majority vote to prevent frame-to-frame flicker.
-- **Right-Hand Bidirectional Strum Detection:** Tracks vertical landmark velocity (`dy / dt`) inside a configurable virtual string zone with cooldown gating so both downward and upward swipes trigger distinct down-stroke and up-stroke strums.
+- **Right-Hand Pose-Gated Strumming:** Tracks vertical landmark velocity (`dy / dt`) inside the strum zone while gating direction by right-hand finger pose (**2 fingers** = `DOWN` strum, **4 fingers** = `UP` strum, **Fist** = `STOP / MUTE`), preventing accidental triggers when resetting your hand.
 - **Realistic Karplus-Strong Guitar Synthesis:** Synthesizes 16-bit mono chord `.wav` files offline using a damped delay-line string model with staggered string onsets (`28 ms` strum roll), played with low latency via `pygame.mixer`.
 - **Interactive Startup Calibration:** Measures your natural hand height and ambient tracking jitter over a 2.5-second baseline window, dynamically adapting the strum zone and velocity threshold (`data/calibration.json`).
 - **Real-Time OpenCV HUD:** Displays the active chord, finger legend, animated virtual strings & `"STRUM!"` flash, live vertical velocity meter, FPS counter, and hand-tracking status.
@@ -162,7 +162,7 @@ Optional flags:
 
 ## Results & Verification
 
-- **Automated Test Suite:** `19/19` `pytest` tests passing across config validation, Karplus-Strong down/up synthesis & WAV verification, finger counting & chord smoothing, bidirectional strum velocity/cooldown gating, calibration adaptation, and HUD rendering.
+- **Automated Test Suite:** `21/21` `pytest` tests passing across config validation, Karplus-Strong down/up synthesis & WAV verification, finger counting & chord smoothing, pose-gated strum velocity/cooldown/fist-stop logic, calibration adaptation, and HUD rendering.
 - **Headless Pipeline Smoke Test:** Verified end-to-end execution (`python -m src.main --smoke-test`) producing `720x1280x3` rendered HUD frames and 5 synthesized chord banks (`Am`, `C`, `D`, `Em`, `G` with both down-stroke and up-stroke WAVs).
 - **Low-Latency Design:** Audio assets are pre-synthesized once and cached in `data/sounds/` so runtime strums trigger preloaded `pygame.mixer.Sound` buffers (`512`-sample buffer) without synthesis stalls.
 

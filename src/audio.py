@@ -209,11 +209,15 @@ class GuitarAudioEngine:
         except pygame.error:
             self.mixer_ready = False
 
+    def stop(self) -> None:
+        """Fade out any currently ringing guitar chords."""
+        if self.mixer_ready:
+            pygame.mixer.fadeout(80)
+
     def play_chord(self, chord_name: str, direction: str = "DOWN") -> bool:
         """Play a chord (down or up stroke) or mute active strings."""
         if chord_name.upper() == "MUTE":
-            if self.mixer_ready:
-                pygame.mixer.fadeout(80)
+            self.stop()
             return False
 
         sound_bank = self.up_sounds if direction.upper() == "UP" else self.sounds

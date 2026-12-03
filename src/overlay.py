@@ -29,6 +29,8 @@ class HudState:
     hands_swapped: bool
     last_strum_direction: str = "DOWN"
     allow_up_strum: bool = True
+    pose_gated: bool = True
+    stop_flash_active: bool = False
 
 
 class HudOverlay:
@@ -63,12 +65,21 @@ class HudOverlay:
         y2 = int(height * state.zone_max_y)
 
         overlay = frame.copy()
-        zone_color = (50, 210, 120) if state.strum_flash_active else (55, 65, 80)
-        alpha = 0.28 if state.strum_flash_active else 0.16
+        if state.stop_flash_active:
+            zone_color = (60, 70, 220)
+            alpha = 0.28
+            border_color = (100, 120, 255)
+        elif state.strum_flash_active:
+            zone_color = (50, 210, 120)
+            alpha = 0.28
+            border_color = (80, 255, 160)
+        else:
+            zone_color = (55, 65, 80)
+            alpha = 0.16
+            border_color = (140, 160, 180)
         cv2.rectangle(overlay, (x1, y1), (x2, y2), zone_color, -1)
         cv2.addWeighted(overlay, alpha, frame, 1.0 - alpha, 0, frame)
 
-        border_color = (80, 255, 160) if state.strum_flash_active else (140, 160, 180)
         cv2.rectangle(frame, (x1, y1), (x2, y2), border_color, 2)
 
         # Six virtual guitar strings across the strum zone
@@ -78,8 +89,12 @@ class HudOverlay:
             thickness = 2 if state.strum_flash_active else 1
             cv2.line(frame, (x1 + 10, sy), (x2 - 10, sy), string_color, thickness)
 
-        if state.strum_flash_active:
+        if state.stop_flash_active:
+            label = "STOPPED (FIST)"
+        elif state.strum_flash_active:
             label = f"{state.last_strum_direction} STRUM!"
+        elif state.pose_gated:
+            label = "STRUM ZONE (2F: DOWN | 4F: UP | Fist: STOP)"
         elif state.allow_up_strum:
             label = "STRUM ZONE (Up / Down)"
         else:
@@ -89,11 +104,31 @@ class HudOverlay:
             label,
             (x1 + 10, max(25, y1 - 10)),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.65,
+            0.55 if state.pose_gated and not state.strum_flash_active and not state.stop_flash_active else 0.65,
             border_color,
             2,
             cv2.LINE_AA,
         )
+
+        if state.pose_gated:
+            pose_colors = {
+                "DOWN": (80, 255, 160),
+                "UP": (80, 220, 255),
+                "STOP": (100, 120, 255),
+                "NEUTRAL": (175, 185, 195),
+            }
+            pose = state.strum_status.pose
+            pose_color = pose_colors.get(pose, (175, 185, 195))
+            cv2.putText(
+                frame,
+                f"Strum Pose: {pose}",
+                (x1 + 10, min(height - 44, y2 + 24)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.58,
+                pose_color,
+                2,
+                cv2.LINE_AA,
+            )
 
     def _draw_chord_card(self, frame: np.ndarray, state: HudState) -> None:
         """Draw top-left current chord display and finger-to-chord legend."""

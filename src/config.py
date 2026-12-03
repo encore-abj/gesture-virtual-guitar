@@ -42,6 +42,7 @@ class StrumConfig:
 
     velocity_threshold: float = 1.15
     allow_up_strum: bool = True
+    pose_gated: bool = True
     cooldown_sec: float = 0.30
     track_landmark: str = "index_tip"
     zone_min_y: float = 0.25

@@ -54,6 +54,8 @@ def run_smoke_test(config: AppConfig) -> None:
         hands_swapped=False,
         last_strum_direction="DOWN",
         allow_up_strum=config.strum.allow_up_strum,
+        pose_gated=config.strum.pose_gated,
+        stop_flash_active=False,
     )
     rendered = overlay.render(blank, state)
     audio.close()
@@ -96,6 +98,7 @@ def run_live(config: AppConfig, skip_calibration: bool = False) -> None:
     prev_frame_t = now
     fps = 0.0
     strum_flash_until = 0.0
+    stop_flash_until = 0.0
     last_strum_direction = "DOWN"
 
     try:
@@ -129,7 +132,10 @@ def run_live(config: AppConfig, skip_calibration: bool = False) -> None:
                     )
             else:
                 strum_status = detector.update(hands.right_landmarks, now)
-                if strum_status.triggered:
+                if strum_status.stop_triggered:
+                    audio.stop()
+                    stop_flash_until = now + 0.30
+                elif strum_status.triggered:
                     last_strum_direction = strum_status.direction or "DOWN"
                     audio.play_chord(chord, direction=last_strum_direction)
                     strum_flash_until = now + 0.22
@@ -151,6 +157,8 @@ def run_live(config: AppConfig, skip_calibration: bool = False) -> None:
                 hands_swapped=tracker.swap_hands,
                 last_strum_direction=last_strum_direction,
                 allow_up_strum=detector.allow_up_strum,
+                pose_gated=detector.pose_gated,
+                stop_flash_active=now < stop_flash_until,
             )
             overlay.render(frame, state)
             cv2.imshow("Gesture Virtual Guitar", frame)

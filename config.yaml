@@ -32,6 +32,8 @@ strum:
   velocity_threshold: 1.15
   # Allow upward strums in addition to downward strums
   allow_up_strum: true
+  # Gate strums by right-hand pose: 2 fingers=DOWN, 4 fingers=UP, fist=STOP
+  pose_gated: true
   # Minimum seconds between consecutive strums
   cooldown_sec: 0.30
   # Hand landmark used for velocity tracking: "wrist" (0) or "index_tip" (8)

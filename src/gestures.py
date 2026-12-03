@@ -36,6 +36,20 @@ def _distance(a: Point2D, b: Point2D) -> float:
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
+def get_four_finger_states(
+    landmarks: Sequence[Point2D],
+) -> Tuple[bool, bool, bool, bool]:
+    """Return extension booleans for (index, middle, ring, pinky) fingers."""
+    if len(landmarks) < 21:
+        raise ValueError(f"Expected 21 hand landmarks, got {len(landmarks)}")
+
+    states = tuple(
+        landmarks[tip_idx][1] < landmarks[pip_idx][1]
+        for tip_idx, pip_idx in FINGER_TIP_PIP_PAIRS
+    )
+    return states  # type: ignore[return-value]
+
+
 def count_extended_fingers(landmarks: Sequence[Point2D]) -> int:
     """Count extended fingers (0-5) from 21 normalized hand landmarks.
 
@@ -44,10 +58,8 @@ def count_extended_fingers(landmarks: Sequence[Point2D]) -> int:
     as extended when its tip sits farther from the pinky MCP joint than its IP
     joint, making thumb detection mirror-invariant.
     """
-    if len(landmarks) < 21:
-        raise ValueError(f"Expected 21 hand landmarks, got {len(landmarks)}")
-
-    count = 0
+    four_fingers = get_four_finger_states(landmarks)
+    count = sum(1 for is_up in four_fingers if is_up)
 
     # Thumb: compare distance from pinky base (index 17)
     pinky_mcp = landmarks[PINKY_MCP_IDX]
@@ -56,12 +68,25 @@ def count_extended_fingers(landmarks: Sequence[Point2D]) -> int:
     if thumb_tip_dist > thumb_ip_dist * 1.12:
         count += 1
 
-    # Four fingers: tip above PIP joint in image coordinates (y grows downward)
-    for tip_idx, pip_idx in FINGER_TIP_PIP_PAIRS:
-        if landmarks[tip_idx][1] < landmarks[pip_idx][1]:
-            count += 1
-
     return count
+
+
+def classify_strum_pose(landmarks: Sequence[Point2D]) -> str:
+    """Classify right-hand strumming pose from the four non-thumb fingers.
+
+    - Index + middle only: 'DOWN' (ready for downward strums)
+    - All four fingers up: 'UP' (ready for upward strums)
+    - Closed fist (none up): 'STOP' (mute active audio & block strums)
+    - Any other combination: 'NEUTRAL' (silent repositioning)
+    """
+    index_up, middle_up, ring_up, pinky_up = get_four_finger_states(landmarks)
+    if index_up and middle_up and not ring_up and not pinky_up:
+        return "DOWN"
+    if index_up and middle_up and ring_up and pinky_up:
+        return "UP"
+    if not index_up and not middle_up and not ring_up and not pinky_up:
+        return "STOP"
+    return "NEUTRAL"
 
 
 class ChordSelector:
@@ -103,6 +128,8 @@ class StrumStatus:
     position_y: Optional[float]
     in_zone: bool
     direction: Optional[str] = None
+    pose: str = "NEUTRAL"
+    stop_triggered: bool = False
 
 
 class StrumDetector:
@@ -111,6 +138,7 @@ class StrumDetector:
     def __init__(self, config: StrumConfig) -> None:
         self.velocity_threshold: float = config.velocity_threshold
         self.allow_up_strum: bool = config.allow_up_strum
+        self.pose_gated: bool = config.pose_gated
         self.cooldown_sec: float = config.cooldown_sec
         self.zone_min_y: float = config.zone_min_y
         self.zone_max_y: float = config.zone_max_y
@@ -123,6 +151,7 @@ class StrumDetector:
         self._prev_t: Optional[float] = None
         self._last_strum_t: float = -1e9
         self._last_direction: Optional[str] = None
+        self._prev_pose: str = "NEUTRAL"
         self._armed: bool = True
 
     def apply_calibration(
@@ -145,15 +174,23 @@ class StrumDetector:
         if right_landmarks is None:
             self._prev_y = None
             self._prev_t = None
+            self._prev_pose = "NEUTRAL"
             return StrumStatus(
                 triggered=False,
                 velocity_y=0.0,
                 position_y=None,
                 in_zone=False,
+                pose="NEUTRAL",
             )
 
-        if len(right_landmarks) <= self.landmark_idx:
+        if len(right_landmarks) < 21 or len(right_landmarks) <= self.landmark_idx:
             raise ValueError("Right-hand landmarks incomplete")
+
+        pose = classify_strum_pose(right_landmarks) if self.pose_gated else "ANY"
+        stop_triggered = (
+            self.pose_gated and pose == "STOP" and self._prev_pose != "STOP"
+        )
+        self._prev_pose = pose
 
         y = float(right_landmarks[self.landmark_idx][1])
         in_zone = self.zone_min_y <= y <= self.zone_max_y
@@ -166,6 +203,8 @@ class StrumDetector:
                 velocity_y=0.0,
                 position_y=y,
                 in_zone=in_zone,
+                pose=pose,
+                stop_triggered=stop_triggered,
             )
 
         dt = timestamp_sec - self._prev_t
@@ -178,6 +217,8 @@ class StrumDetector:
                 velocity_y=0.0,
                 position_y=y,
                 in_zone=in_zone,
+                pose=pose,
+                stop_triggered=stop_triggered,
             )
 
         velocity_y = (y - self._prev_y) / dt
@@ -185,10 +226,14 @@ class StrumDetector:
         self._prev_t = timestamp_sec
 
         direction: Optional[str] = None
-        if velocity_y >= self.velocity_threshold:
-            direction = "DOWN"
-        elif self.allow_up_strum and velocity_y <= -self.velocity_threshold:
-            direction = "UP"
+        if pose != "STOP":
+            down_allowed = (not self.pose_gated) or (pose == "DOWN")
+            up_allowed = self.allow_up_strum and ((not self.pose_gated) or (pose == "UP"))
+
+            if down_allowed and velocity_y >= self.velocity_threshold:
+                direction = "DOWN"
+            elif up_allowed and velocity_y <= -self.velocity_threshold:
+                direction = "UP"
 
         # Rearm when hand reverses direction or settles near rest
         if self.require_rearm and (
@@ -217,4 +262,6 @@ class StrumDetector:
             position_y=y,
             in_zone=in_zone,
             direction=direction if triggered else None,
+            pose=pose,
+            stop_triggered=stop_triggered,
         )

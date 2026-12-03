@@ -20,6 +20,7 @@ from src.gestures import (
     ChordSelector,
     Point2D,
     StrumDetector,
+    classify_strum_pose,
     count_extended_fingers,
 )
 
@@ -86,11 +87,25 @@ def test_chord_selector_smoothing_filters_glitch() -> None:
     assert selector.update(three_fingers) == "C"
 
 
+def test_classify_strum_pose_cases() -> None:
+    """Right-hand pose classifies 2 fingers=DOWN, 4 fingers=UP, fist=STOP."""
+    assert classify_strum_pose(make_hand(index_up=True, middle_up=True)) == "DOWN"
+    assert (
+        classify_strum_pose(
+            make_hand(index_up=True, middle_up=True, ring_up=True, pinky_up=True)
+        )
+        == "UP"
+    )
+    assert classify_strum_pose(make_hand()) == "STOP"
+    assert classify_strum_pose(make_hand(index_up=True)) == "NEUTRAL"
+
+
 def test_strum_detector_triggers_downward_and_respects_cooldown() -> None:
-    """Fast downward motion triggers once, then enforces cooldown."""
+    """Fast downward motion with 2 fingers triggers once, then enforces cooldown."""
     detector = StrumDetector(
         StrumConfig(
             velocity_threshold=1.0,
+            pose_gated=True,
             cooldown_sec=0.30,
             track_landmark="index_tip",
             zone_min_y=0.25,
@@ -98,10 +113,10 @@ def test_strum_detector_triggers_downward_and_respects_cooldown() -> None:
         )
     )
 
-    h1 = make_hand(index_up=True, base_y=0.42)  # index_tip y = 0.30
-    h2 = make_hand(index_up=True, base_y=0.57)  # index_tip y = 0.45 -> dy=0.15 in 0.1s => v=1.5
-    h3 = make_hand(index_up=True, base_y=0.72)  # index_tip y = 0.60 -> v=1.5 inside cooldown
-    h4 = make_hand(index_up=True, base_y=0.82)  # index_tip y = 0.70 -> after cooldown
+    h1 = make_hand(index_up=True, middle_up=True, base_y=0.42)  # index_tip y = 0.30
+    h2 = make_hand(index_up=True, middle_up=True, base_y=0.57)  # v = 1.5
+    h3 = make_hand(index_up=True, middle_up=True, base_y=0.72)  # inside cooldown
+    h4 = make_hand(index_up=True, middle_up=True, base_y=0.82)  # after cooldown
 
     s1 = detector.update(h1, timestamp_sec=1.00)
     assert s1.triggered is False
@@ -109,24 +124,31 @@ def test_strum_detector_triggers_downward_and_respects_cooldown() -> None:
     s2 = detector.update(h2, timestamp_sec=1.10)
     assert s2.triggered is True
     assert s2.direction == "DOWN"
+    assert s2.pose == "DOWN"
     assert s2.velocity_y == pytest.approx(1.5, rel=1e-3)
 
     s3 = detector.update(h3, timestamp_sec=1.20)
     assert s3.triggered is False  # Blocked by 0.30s cooldown
 
-    # Move back up slightly then downward after cooldown
-    detector.update(make_hand(index_up=True, base_y=0.62), timestamp_sec=1.40)
+    # Lifting hand upward with 2 fingers must NOT trigger an UP strum
+    lift = detector.update(
+        make_hand(index_up=True, middle_up=True, base_y=0.52), timestamp_sec=1.40
+    )
+    assert lift.triggered is False
+
+    # Downward stroke after cooldown triggers again
     s4 = detector.update(h4, timestamp_sec=1.50)
     assert s4.triggered is True
     assert s4.direction == "DOWN"
 
 
-def test_strum_detector_supports_upward_strum_when_enabled() -> None:
-    """Fast upward swipe inside zone triggers an UP strum when enabled."""
+def test_strum_detector_supports_four_finger_upward_strum() -> None:
+    """Fast upward swipe with 4 fingers triggers UP; downward with 4 does not."""
     detector = StrumDetector(
         StrumConfig(
             velocity_threshold=1.0,
             allow_up_strum=True,
+            pose_gated=True,
             cooldown_sec=0.2,
             track_landmark="index_tip",
             zone_min_y=0.30,
@@ -134,11 +156,42 @@ def test_strum_detector_supports_upward_strum_when_enabled() -> None:
         )
     )
 
-    detector.update(make_hand(index_up=True, base_y=0.72), timestamp_sec=0.0)
-    up_status = detector.update(make_hand(index_up=True, base_y=0.52), timestamp_sec=0.1)
+    four_down_start = make_hand(
+        index_up=True, middle_up=True, ring_up=True, pinky_up=True, base_y=0.50
+    )
+    four_down_end = make_hand(
+        index_up=True, middle_up=True, ring_up=True, pinky_up=True, base_y=0.70
+    )
+    detector.update(four_down_start, timestamp_sec=0.0)
+    down_with_four = detector.update(four_down_end, timestamp_sec=0.1)
+    assert down_with_four.triggered is False
+
+    up_status = detector.update(
+        make_hand(
+            index_up=True, middle_up=True, ring_up=True, pinky_up=True, base_y=0.50
+        ),
+        timestamp_sec=0.35,
+    )
     assert up_status.triggered is True
     assert up_status.direction == "UP"
-    assert up_status.velocity_y == pytest.approx(-2.0, rel=1e-3)
+    assert up_status.pose == "UP"
+
+
+def test_strum_detector_fist_stops_once_and_blocks_strums() -> None:
+    """Closing into a fist emits stop_triggered once on entry and blocks strums."""
+    detector = StrumDetector(
+        StrumConfig(velocity_threshold=1.0, pose_gated=True, cooldown_sec=0.2)
+    )
+    detector.update(make_hand(index_up=True, middle_up=True, base_y=0.45), timestamp_sec=0.0)
+
+    fist_enter = detector.update(make_hand(base_y=0.65), timestamp_sec=0.1)
+    assert fist_enter.pose == "STOP"
+    assert fist_enter.stop_triggered is True
+    assert fist_enter.triggered is False
+
+    fist_hold = detector.update(make_hand(base_y=0.75), timestamp_sec=0.2)
+    assert fist_hold.stop_triggered is False
+    assert fist_hold.triggered is False
 
 
 def test_strum_detector_ignores_upward_when_disabled_and_out_of_zone() -> None:
@@ -147,6 +200,7 @@ def test_strum_detector_ignores_upward_when_disabled_and_out_of_zone() -> None:
         StrumConfig(
             velocity_threshold=1.0,
             allow_up_strum=False,
+            pose_gated=True,
             cooldown_sec=0.2,
             track_landmark="index_tip",
             zone_min_y=0.30,
@@ -155,13 +209,21 @@ def test_strum_detector_ignores_upward_when_disabled_and_out_of_zone() -> None:
     )
 
     # Upward swipe inside zone (negative vy) ignored when allow_up_strum=False
-    detector.update(make_hand(index_up=True, base_y=0.72), timestamp_sec=0.0)
-    up_status = detector.update(make_hand(index_up=True, base_y=0.52), timestamp_sec=0.1)
+    detector.update(
+        make_hand(index_up=True, middle_up=True, ring_up=True, pinky_up=True, base_y=0.72),
+        timestamp_sec=0.0,
+    )
+    up_status = detector.update(
+        make_hand(index_up=True, middle_up=True, ring_up=True, pinky_up=True, base_y=0.52),
+        timestamp_sec=0.1,
+    )
     assert up_status.triggered is False
     assert up_status.velocity_y < 0
 
     # Downward swipe outside zone (y=0.15 < zone_min_y=0.30)
-    detector.update(make_hand(index_up=True, base_y=0.20), timestamp_sec=0.5)
-    out_status = detector.update(make_hand(index_up=True, base_y=0.27), timestamp_sec=0.55)
+    detector.update(make_hand(index_up=True, middle_up=True, base_y=0.20), timestamp_sec=0.5)
+    out_status = detector.update(
+        make_hand(index_up=True, middle_up=True, base_y=0.27), timestamp_sec=0.55
+    )
     assert out_status.triggered is False
     assert out_status.in_zone is False
